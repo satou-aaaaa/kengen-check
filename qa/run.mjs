@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { checkTransfer } from "./transfer-check.mjs";
 import { checkSwStall } from "./sw-check.mjs";
 import { checkDepth } from "./depth-check.mjs";
@@ -69,7 +70,7 @@ const FIRST_DAY = '[["need|plan-calendar-1","fakewarn|w4","subs|c1","unknown|s5"
     const d = new Date(d0 + i * 864e5).toISOString().slice(0, 10), dl = G.dailyTags(d), hl = G.hardTags(d);
     const dk = dl.map(kd), hk = hl.map(kd);
     if (dl.length !== 5 || new Set(dk).size !== 5 || dk.map((k) => G.BY[k].lv).join() !== "0,0,1,1,2") bad.push(d + " 今日");
-    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4])) bad.push(d + " 上級");
+    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2 && !(d >= G.HARD_FROM && G.HARD_EXTRA.includes(k))) || hk.includes(dk[4])) bad.push(d + " 上級");
     if (JSON.stringify(dl) !== JSON.stringify(G.dailyTags(d))) bad.push(d + " 同じにならない");
     if (dl.join() === prev) sameAsPrev++; prev = dl.join();
     if (i < 60) [...dk, ...hk].forEach((k) => cover.add(k));
@@ -78,6 +79,22 @@ const FIRST_DAY = '[["need|plan-calendar-1","fakewarn|w4","subs|c1","unknown|s5"
   check("2か月のうちに19種類が全部出る・前の日と同じ5問の日が無い", cover.size === 19 && sameAsPrev === 0, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
   // 過去の日の問題を変えない：はじめの日の5問を控えと比べる（gen.js・BANK を変えたら、ここが落ちる）
   check("過去の日の問題が変わらない（第1回 2026-11-07 の5問と上級）", JSON.stringify([G.dailyTags("2026-11-07"), G.hardTags("2026-11-07")]) === FIRST_DAY, JSON.stringify([G.dailyTags("2026-11-07"), G.hardTags("2026-11-07")]));
+}
+
+{
+  // おもしろさ（2026-12-22）：上級の44%が前の日の上級と同じ種類だった → 2026-12-24 以降の日から直した。過去の日は変えない（gensen-ikura#25・#26 と同じ形）
+  const h = createHash("sha1");
+  for (let i = 0; i < 47; i++) { const d = new Date(Date.parse("2026-11-07") + i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t); h.update(JSON.stringify([t, P.q, P.opts, P.ans])); } }
+  check("過去の日（2026-11-07〜12-23）の問題は、直しても変わらない", h.digest("hex").slice(0, 16) === "e90f73d13fab2bfe");
+  const kd = (t) => G.BANK[t].kind;
+  let n = 0, same = 0, extra = 0, prev1 = [];
+  for (let i = 0; i < 365 * 3; i++) {
+    const d = new Date(Date.parse(G.HARD_FROM) + i * 864e5).toISOString().slice(0, 10), ks = G.hardTags(d).map(kd);
+    if (i >= 1) { n++; if (ks.some((k) => prev1.includes(k))) same++; }
+    if (ks.filter((k) => G.HARD_EXTRA.includes(k)).length > 1) extra++;
+    prev1 = ks;
+  }
+  check("2026-12-24 以降の3年分：上級に、前の日の上級と同じ種類が出ない・足したふつうの種類は1日1つまで", n > 1000 && same === 0 && extra === 0, `前の日と同じ ${same}/${n}・足した種類が2つ ${extra}`);
 }
 
 // ---- 2. ファイルの中身 ----
