@@ -242,12 +242,39 @@
     const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
     return [...e, ...n, ...h].map((id) => pickKey(R, id));
   }
-  // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）
+  // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）。
+  // 2026-12-24 以降の日は、前の日の上級に出た種類を出さず、前の2日の種類も後回しにする（毎日同じ問いが続かないように）。
+  // むずかしい種類は6つで、今日のむずかしいを除くと5つ。前の日を避けるには足りないので、足りない分は HARD_EXTRA（ふつうの種類）から足す。過去の日（〜12-23）は今までの選び方のまま変えない
+  const HARD_FROM = "2026-12-24", HARD_EXTRA = ["subs"];
+  const DAY = 864e5, dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
+  // 過去の日の選び方（種類を選んだあとも同じ乱数 R を続けて、問題を選ぶ）
+  const hardOld = (date, R = rng(seedOf("hard:" + date))) => {
+    const dh = BANK[dailyTags(date)[4]].kind;
+    return pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
+  };
+  const hardMemo = new Map();
+  function hardKinds(date) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM) return hardOld(date);
+    if (hardMemo.has(date)) return hardMemo.get(date);
+    // HARD_FROM から順に決める（前の日の結果を使うため）。同じ日付はいつも同じ結果になる
+    for (let ms = Date.parse(HARD_FROM); dayStr(ms) <= date; ms += DAY) {
+      const d = dayStr(ms);
+      if (hardMemo.has(d)) continue;
+      const p1 = hardKinds(dayStr(ms - DAY)), p2 = hardKinds(dayStr(ms - 2 * DAY));
+      const dh = BANK[dailyTags(d)[4]].kind, R = rng(seedOf("hard:" + d)), pool = [...kindsOf(2), ...HARD_EXTRA].filter((x) => x !== dh);
+      const h = pickN(R, pool.filter((x) => !p1.includes(x) && !p2.includes(x)), 3);
+      if (h.length < 3) h.push(...pickN(R, pool.filter((x) => !h.includes(x) && !p1.includes(x)), 3 - h.length));
+      if (h.length < 3) h.push(...pickN(R, pool.filter((x) => !h.includes(x)), 3 - h.length));
+      hardMemo.set(d, h);
+    }
+    return hardMemo.get(date);
+  }
   function hardTags(date) {
-    const dh = BANK[dailyTags(date)[4]].kind, R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
-    return h.map((id) => pickKey(R, id));
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM) { const R = rng(seedOf("hard:" + date)); return hardOld(date, R).map((id) => pickKey(R, id)); }
+    const R = rng(seedOf("hardkey:" + date));
+    return hardKinds(date).map((id) => pickKey(R, id));
   }
 
-  const G = { KINDS, BY, LV, SRC, PERM, APPS, BANK, keysOf, kindsOf, seedOf, rng, make, dailyTags, hardTags, pickN };
+  const G = { KINDS, BY, LV, SRC, PERM, APPS, BANK, keysOf, kindsOf, seedOf, rng, make, dailyTags, hardTags, HARD_FROM, HARD_EXTRA, pickN };
   if (typeof module !== "undefined" && module.exports) module.exports = G; else root.KENGEN = G;
 })(typeof self !== "undefined" ? self : this);
