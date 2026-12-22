@@ -48,6 +48,10 @@ const FIRST_DAY = '[["need|plan-calendar-1","fakewarn|w4","subs|c1","unknown|s5"
   check("問題：とことん・練習で出る問題は300問以上（好きなだけ遊んでも、すぐに同じ問題にならない）", all.length >= 300, all.length);
   const per = G.KINDS.map((k) => [k.id, G.keysOf(k.id).length]).filter(([, n]) => n < 2);
   check("問題：どの種類も2問以上ある", per.length === 0, per.join(" "));
+  { // 正解だけがいちばん長い問題（長さで当たる）を、場面の問題の4割以下にする（2026-12-22 磨く回：長い順で5問中4問当たっていた）
+    const sc = all.filter((q) => q.scene.t !== "perm"), lg = sc.filter((q) => { const m = Math.max(...q.opts.map((o) => o.length)); return q.ans.length === m && q.opts.filter((o) => o.length === m).length === 1; });
+    check("場面の問題：正解だけがいちばん長い問題が4割以下（長さで当たらない）", lg.length / sc.length <= 0.4, `${lg.length}/${sc.length}：${lg.slice(0, 3).map((q) => q.key).join(",")}`);
+  }
   check("問題：種類は19（やさしい5・ふつう8・むずかしい6）", G.KINDS.length === 19 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "5,8,6", [0, 1, 2].map((l) => G.kindsOf(l).length).join());
   const longLook = G.KINDS.filter((k) => [...k.look].length > 45).map((k) => k.id);
   check("ヒントは45字以内（やさしい日本語。一文を短く）", !longLook.length, longLook.join(","));
