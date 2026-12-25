@@ -1884,7 +1884,7 @@ function play() {
   if (run.mode === "e" && i >= run.list.length - 2) { s = save((s2) => { const r = s2.runs.e; if (r && r.id === run.id) moreList(r); }); run = s.runs[MODE]; if (!run) return home(); }
   if (i >= run.list.length) return finish();
   if (run.mode === "a" && s.days[run.date]) { save((s2) => { s2.runs[MODE] = null; }); toast("この日は別の画面で遊び終えています"); return home(); }
-  const tag = run.list[i], P = G.make(tag), hard = run.mode === "h";
+  const tag = run.list[i], P = G.make(tag, run.mode === "d" || run.mode === "h" || run.mode === "a" ? run.date : undefined), hard = run.mode === "h";
   const saved = run.cur && run.cur.i === i && run.cur.tag === tag ? run.cur : { wrong: [], hints: 0 };
   cur = { i, date: run.date, id: run.id, tag, P, wrong: (saved.wrong || []).filter((w) => P.opts.includes(w) && w !== P.ans), hints: saved.hints || 0, jd: saved.jd || null, done: false };
   const label = run.mode === "d" ? LV[P.lv] : run.mode === "a" ? `あとから・${LV[P.lv]}` : hard ? "上級" : run.mode === "r" ? `復習・${LV[P.lv]}` : run.mode === "e" ? `とことん・${LV[P.lv]}` : `練習・${LV[P.lv]}`;
