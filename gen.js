@@ -242,14 +242,14 @@
   // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない。
   // 2026-12-26 以降の日は、前の7日に出た問題（key）を避ける（今日の問題の2割が前の7日と同じだった）。種類の選び方は今までと同じ（上級の回し方が変わらない）。
   // 種類に残る問題が無いとき（問題が3つしかない種類など）は、いちばん前に出した問題を戻す。過去の日（〜12-25）は今までのまま変えない
-  const DAILY_FROM = "2026-12-26", OPT_FROM = "2026-12-26";
+  const DAILY_FROM = "2026-12-26", OPT_FROM = "2026-12-26", DATE_MAX = "2036-12-31"; // DATE_MAX より先の日付（引き継ぎコードの細工など）は、順に決めずに今までの選び方にする（長い待ちを防ぐ）
   const dailyOld = (date) => {
     const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
     return [...e, ...n, ...h].map((id) => pickKey(R, id));
   };
   const dailyMemo = new Map();
   function dailyTags(date) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < DAILY_FROM) return dailyOld(date);
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < DAILY_FROM || date > DATE_MAX) return dailyOld(date);
     if (dailyMemo.has(date)) return dailyMemo.get(date);
     // DAILY_FROM から順に決める（前の7日の結果を使うため）。同じ日付はいつも同じ結果になる
     for (let ms = Date.parse(DAILY_FROM); dayStr(ms) <= date; ms += DAY) {
@@ -280,7 +280,7 @@
   };
   const hardMemo = new Map();
   function hardKinds(date) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM) return hardOld(date);
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM || date > DATE_MAX) return hardOld(date);
     if (hardMemo.has(date)) return hardMemo.get(date);
     // HARD_FROM から順に決める（前の日の結果を使うため）。同じ日付はいつも同じ結果になる
     for (let ms = Date.parse(HARD_FROM); dayStr(ms) <= date; ms += DAY) {
@@ -296,7 +296,7 @@
     return hardMemo.get(date);
   }
   function hardTags(date) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM) { const R = rng(seedOf("hard:" + date)); return hardOld(date, R).map((id) => pickKey(R, id)); }
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM || date > DATE_MAX) { const R = rng(seedOf("hard:" + date)); return hardOld(date, R).map((id) => pickKey(R, id)); }
     const R = rng(seedOf("hardkey:" + date));
     return hardKinds(date).map((id) => pickKey(R, id));
   }
