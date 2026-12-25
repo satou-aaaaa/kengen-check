@@ -97,6 +97,24 @@ const FIRST_DAY = '[["need|plan-calendar-1","fakewarn|w4","subs|c1","unknown|s5"
   check("2026-12-24 以降の3年分：上級に、前の日の上級と同じ種類が出ない・足したふつうの種類は1日1つまで", n > 1000 && same === 0 && extra === 0, `前の日と同じ ${same}/${n}・足した種類が2つ ${extra}`);
 }
 
+{
+  // おもしろさ（2026-12-25）：今日の問題の23%が前の7日と同じ・許可ダイアログの正解の位置が74%「2番目」だった → 2026-12-26 以降の日から直した。過去の日は変えない
+  const DAYMS = 864e5, ds = (i) => new Date(Date.parse(G.DAILY_FROM) + i * DAYMS).toISOString().slice(0, 10);
+  let tot = 0, rep = 0; const pos = {};
+  for (let i = 0; i < 365 * 3; i++) {
+    const d = ds(i), prev = new Set(); for (let j = 1; j <= 7; j++) G.dailyTags(ds(i - j)).forEach((t) => prev.add(t));
+    for (const t of G.dailyTags(d)) { tot++; if (prev.has(t)) rep++; }
+    if (i < 365) for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t, d); if (P.scene.t !== "perm") continue; const k = P.opts.length; (pos[k] ||= Array(k).fill(0))[P.opts.indexOf(P.ans)]++; }
+  }
+  check("2026-12-26 以降の3年分：今日の問題が前の7日に出た問題と同じ割合が15%以下", tot > 5000 && rep / tot <= 0.15, `${(100 * rep / tot).toFixed(1)}%`);
+  const worst = Object.values(pos).map((a) => Math.max(...a) / a.reduce((x, y) => x + y, 0));
+  check("2026-12-26 以降の日：許可ダイアログの正解の位置が1か所に偏らない（選び肢2つで60%以下・4つで35%以下）", worst.length >= 1 && (!pos[2] || Math.max(...pos[2]) / pos[2].reduce((x, y) => x + y, 0) <= 0.6) && (!pos[4] || Math.max(...pos[4]) / pos[4].reduce((x, y) => x + y, 0) <= 0.35), JSON.stringify(pos));
+  const t0 = Date.now(); let far = null; try { far = [G.dailyTags("9999-12-31"), G.hardTags("9999-12-31")]; } catch (e) { far = String(e); }
+  check("遠い先の日付（引き継ぎコードの細工など 9999-12-31）でも、5問と上級がすぐ作れる（長い待ちにならない）", Array.isArray(far) && far[0].length === 5 && far[1].length === 3 && Date.now() - t0 < 1000, `${Date.now() - t0}ms`);
+  const P1 = G.make("nope|light-contacts-0", "2026-12-26"), P2 = G.make("nope|light-contacts-0", "2026-12-26"), P0 = G.make("nope|light-contacts-0", "2026-12-25"), P3 = G.make("nope|light-contacts-0");
+  check("選び肢の並びは同じ日ならいつも同じ・日付なしと過去の日は端末の並びのまま・字は変えない", JSON.stringify(P1.opts) === JSON.stringify(P2.opts) && JSON.stringify(P0.opts) === JSON.stringify(P3.opts) && P0.opts.join() === "許可,許可しない" && [...P1.opts].sort().join() === [...P0.opts].sort().join());
+}
+
 // ---- 2. ファイルの中身 ----
 const html = readFileSync(path.join(root, "index.html"), "utf8"), gen = readFileSync(path.join(root, "gen.js"), "utf8");
 // ひな形の写し（<!-- 名前:begin〜end -->）はゲームの言葉ではないので外し、Core.kofi・Core.KOFI は写す前の形にもどして見る（shared-workflows の sync-template が足した）

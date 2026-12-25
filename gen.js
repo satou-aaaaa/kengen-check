@@ -230,17 +230,43 @@
   const pickN = (R, arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
 
   // 1問を作る。tag は key（「種類|中身」）。権限の画面の選び肢は端末の並びのまま、場面の問題は key の種で並べ替える
-  function make(tag) {
+  // date を渡すと（今日・上級・あとから）、2026-12-26 以降の日は権限の画面の選び肢の並びも日付で入れ替える（「許可しない」がいつも2番目にならないように。選び肢の字は変えない）
+  function make(tag, date) {
     const q = BANK[tag]; if (!q) return null;
-    const k = BY[q.kind], opts = q.scene.t === "perm" ? q.opts.slice() : pickN(rng(seedOf(tag)), q.opts, q.opts.length);
+    const byDay = q.scene.t === "perm" && /^\d{4}-\d\d-\d\d$/.test(date || "") && date >= OPT_FROM;
+    const k = BY[q.kind], opts = q.scene.t === "perm" ? (byDay ? pickN(rng(seedOf("opt:" + date + ":" + tag)), q.opts, q.opts.length) : q.opts.slice()) : pickN(rng(seedOf(tag)), q.opts, q.opts.length);
     return { tag, kind: q.kind, lv: k.lv, name: k.name, look: k.look, scene: q.scene, opts, ans: q.ans, why: q.why, src: q.src.map((s) => SRC[s]) };
   }
   const pickKey = (R, kind) => { const ks = keysOf(kind); return ks[Math.floor(R() * ks.length)]; };
 
-  // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない
-  function dailyTags(date) {
+  // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない。
+  // 2026-12-26 以降の日は、前の7日に出た問題（key）を避ける（今日の問題の2割が前の7日と同じだった）。種類の選び方は今までと同じ（上級の回し方が変わらない）。
+  // 種類に残る問題が無いとき（問題が3つしかない種類など）は、いちばん前に出した問題を戻す。過去の日（〜12-25）は今までのまま変えない
+  const DAILY_FROM = "2026-12-26", OPT_FROM = "2026-12-26", DATE_MAX = "2036-12-31"; // DATE_MAX より先の日付（引き継ぎコードの細工など）は、順に決めずに今までの選び方にする（長い待ちを防ぐ）
+  const dailyOld = (date) => {
     const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
     return [...e, ...n, ...h].map((id) => pickKey(R, id));
+  };
+  const dailyMemo = new Map();
+  function dailyTags(date) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < DAILY_FROM || date > DATE_MAX) return dailyOld(date);
+    if (dailyMemo.has(date)) return dailyMemo.get(date);
+    // DAILY_FROM から順に決める（前の7日の結果を使うため）。同じ日付はいつも同じ結果になる
+    for (let ms = Date.parse(DAILY_FROM); dayStr(ms) <= date; ms += DAY) {
+      const d = dayStr(ms);
+      if (dailyMemo.has(d)) continue;
+      const R = rng(seedOf("day:" + d)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
+      const back = []; // 前の7日の key（新しい日が先）
+      for (let j = 1; j <= 7; j++) { const pd = dayStr(ms - j * DAY); back.push(...dailyTags(pd)); }
+      const tags = [...e, ...n, ...h].map((id) => {
+        const ks = keysOf(id), fresh = ks.filter((k) => !back.includes(k));
+        if (fresh.length) return fresh[Math.floor(R() * fresh.length)];
+        R();
+        return ks.slice().sort((a, b) => back.indexOf(b) - back.indexOf(a))[0]; // 前に出た日がいちばん古い（後ろにある）問題
+      });
+      dailyMemo.set(d, tags);
+    }
+    return dailyMemo.get(date);
   }
   // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）。
   // 2026-12-24 以降の日は、前の日の上級に出た種類を出さず、前の2日の種類も後回しにする（毎日同じ問いが続かないように）。
@@ -254,7 +280,7 @@
   };
   const hardMemo = new Map();
   function hardKinds(date) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM) return hardOld(date);
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM || date > DATE_MAX) return hardOld(date);
     if (hardMemo.has(date)) return hardMemo.get(date);
     // HARD_FROM から順に決める（前の日の結果を使うため）。同じ日付はいつも同じ結果になる
     for (let ms = Date.parse(HARD_FROM); dayStr(ms) <= date; ms += DAY) {
@@ -270,11 +296,11 @@
     return hardMemo.get(date);
   }
   function hardTags(date) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM) { const R = rng(seedOf("hard:" + date)); return hardOld(date, R).map((id) => pickKey(R, id)); }
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM || date > DATE_MAX) { const R = rng(seedOf("hard:" + date)); return hardOld(date, R).map((id) => pickKey(R, id)); }
     const R = rng(seedOf("hardkey:" + date));
     return hardKinds(date).map((id) => pickKey(R, id));
   }
 
-  const G = { KINDS, BY, LV, SRC, PERM, APPS, BANK, keysOf, kindsOf, seedOf, rng, make, dailyTags, hardTags, HARD_FROM, HARD_EXTRA, pickN };
+  const G = { KINDS, BY, LV, SRC, PERM, APPS, BANK, keysOf, kindsOf, seedOf, rng, make, dailyTags, hardTags, HARD_FROM, DAILY_FROM, OPT_FROM, HARD_EXTRA, pickN };
   if (typeof module !== "undefined" && module.exports) module.exports = G; else root.KENGEN = G;
 })(typeof self !== "undefined" ? self : this);
